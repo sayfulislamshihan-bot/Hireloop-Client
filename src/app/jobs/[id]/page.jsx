@@ -1,10 +1,10 @@
-import React from 'react';
+import React from 'react';//Job details page
 import { getJobById } from '@/lib/api/jobs';
 import { Button, Link } from '@heroui/react';
 import { MapPin, Briefcase, CircleDollar, Calendar, ArrowUpRight } from '@gravity-ui/icons';
 
 const Page = async ({ params }) => {
-    const { id } = await params;
+    const { id } = await params;//Get the job ID from the route parameters
     const job = await getJobById(id);
 
     // Guard clause in case API fails or returns null
