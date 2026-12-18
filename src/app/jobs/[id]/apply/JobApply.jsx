@@ -6,7 +6,7 @@ import { Form, Button, TextField, Label, Input, Description, FieldError } from '
 import { ArrowRight, Link, FileText, LayoutHeaderCells } from '@gravity-ui/icons';
 import { submitApplication } from '@/lib/actions/applications';
 
-const JobApply = ({ job, applicant }) => {
+const JobApply = ({ job, applicant, onApplicationSubmitted }) => {
     const [formData, setFormData] = useState({
         resumeLink: '',
         portfolioLink: '',
@@ -40,6 +40,7 @@ const JobApply = ({ job, applicant }) => {
         // Handle your API submission here
         const res = await submitApplication(submissionData);
         if (res.insertedId) {
+            onApplicationSubmitted?.();
             alert('Application submitted successfully!');
             setFormData({ resumeLink: '', portfolioLink: '', additionalNotes: '' });
         }

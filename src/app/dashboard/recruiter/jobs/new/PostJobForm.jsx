@@ -120,7 +120,7 @@ export default function PostJobForm({ company }) {
                     </div>
                 </div>
 
-                {company.status !== 'Approved' && <div>Please wait to get approval</div>}
+                {company.status !== 'Approved' && <div><h3><p>Please wait to get approval.</p></h3></div>}
 
                 {/* Hero UI Main Form Handler */}
                 { company.status === 'Approved' && <Form onSubmit={handleSubmit} className="space-y-8" validationErrors={errors} validationBehavior='aria'>

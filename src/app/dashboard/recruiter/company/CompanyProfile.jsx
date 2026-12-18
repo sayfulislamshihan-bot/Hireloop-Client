@@ -35,38 +35,46 @@ export default function CompanyProfile({ recruiter, recruiterCompany }) {
     const [logoUrl, setLogoUrl] = useState('');
     const [isUploading, setIsUploading] = useState(false);
 
-    // 2. Client side Imgbb Upload Handler
+    // Store a compact logo data URL with the company record, without an external upload service.
     const handleLogoUpload = async (e) => {
         const file = e.target.files[0];
         if (!file) return;
 
-        // Simple Validation
+        if (!['image/png', 'image/jpeg'].includes(file.type)) {
+            setErrors(prev => ({ ...prev, logo: "Please choose a PNG or JPG image" }));
+            return;
+        }
+
         if (file.size > 5 * 1024 * 1024) {
             setErrors(prev => ({ ...prev, logo: "File size exceeds 5MB limit" }));
             return;
         }
 
         setIsUploading(true);
-        const formData = new FormData();
-        formData.append('image', file);
+        setLogoUrl('');
+        setErrors(prev => ({ ...prev, logo: null }));
 
         try {
-            // Replace with your real IMGBB API key environmental variable injection
-            const IMGBB_API_KEY = process.env.NEXT_PUBLIC_IMAGE_UPLOAD_API; 
-            const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-                method: 'POST',
-                body: formData
-            });
-            const data = await response.json();
-            
-            if (data.success) {
-                setLogoUrl(data.data.url);
-                setErrors(prev => ({ ...prev, logo: null }));
-            } else {
-                setErrors(prev => ({ ...prev, logo: "Upload failed. Try again." }));
+            const bitmap = await createImageBitmap(file);
+            const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('Could not process this image. Please try another file.');
+
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            bitmap.close();
+
+            const compactLogo = canvas.toDataURL('image/webp', 0.8);
+            if (compactLogo.length > 700_000) {
+                throw new Error('This image is too detailed to upload. Please choose a smaller image.');
             }
+
+            setLogoUrl(compactLogo);
         } catch (err) {
-            setErrors(prev => ({ ...prev, logo: "Network error during logo upload" }));
+            setErrors(prev => ({ ...prev, logo: err.message || "Could not process the logo image." }));
         } finally {
             setIsUploading(false);
         }
@@ -95,7 +103,6 @@ export default function CompanyProfile({ recruiter, recruiterCompany }) {
             return;
         }
 
-        // Commit state updates
         const newCompanyData = {
             name: companyName,
             websiteUrl,
@@ -107,21 +114,16 @@ export default function CompanyProfile({ recruiter, recruiterCompany }) {
             status: company  && company.status ? company.status : 'Pending', // Retains status if updating profile details
             recruiterId: recruiter.id // Associate company with the current recruiter
         }
-        setCompany(newCompanyData);
-
-        console.log("Submitted Company Profile Data:", newCompanyData);
-
         const payload = await createCompany(newCompanyData);
 
         if(payload.insertedId) {
-            const savedCompany = {...company, _id: payload.insertedId}
-            setCompany(savedCompany)
+            setCompany({ ...newCompanyData, _id: payload.insertedId });
             toast.success("Company profile created successfully!");
+            setErrors({});
+            setIsEditing(false);
+        } else {
+            toast.danger(payload.message || "Unable to save the company profile.");
         }
-
-
-        setErrors({});
-        setIsEditing(false);
     };
 
     // 4. State Toggle helper triggers
@@ -267,7 +269,7 @@ export default function CompanyProfile({ recruiter, recruiterCompany }) {
 
                     {/* ROW 2: Website URL + Location */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <TextField name="websiteUrl" defaultValue={company?.websiteUrl || ''} Linda isInvalid={!!errors.websiteUrl} className="flex flex-col gap-1 w-full">
+                        <TextField name="websiteUrl" defaultValue={company?.websiteUrl || ''} isInvalid={!!errors.websiteUrl} className="flex flex-col gap-1 w-full">
                             <Label className="text-zinc-400 font-medium text-sm">Website URL</Label>
                             <div className="relative flex items-center">
                                 <span className="absolute left-3 text-zinc-600 text-sm font-medium select-none pointer-events-none border-r border-zinc-800 pr-2">
@@ -325,7 +327,7 @@ export default function CompanyProfile({ recruiter, recruiterCompany }) {
                                 </label>
                                 <div className="flex flex-col">
                                     <span className="text-sm font-medium text-zinc-300">
-                                        {isUploading ? 'Uploading file...' : 'Upload image'}
+                                        {isUploading ? 'Processing image...' : 'Upload image'}
                                     </span>
                                     <span className="text-xs text-zinc-600 mt-0.5">PNG, JPG up to 5MB</span>
                                     {errors.logo && <span className="text-xs text-danger mt-1">{errors.logo}</span>}
@@ -359,6 +361,7 @@ export default function CompanyProfile({ recruiter, recruiterCompany }) {
                     )}
                     <Button
                         type="submit"
+                        isDisabled={isUploading}
                         className="bg-white text-black font-semibold hover:bg-zinc-200 rounded-lg px-6 transition-colors h-11"
                     >
                         {company ? 'Save Updates' : 'Complete Setup'}
